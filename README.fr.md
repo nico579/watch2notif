@@ -6,15 +6,17 @@
 # watch2notif
 
 Application pour Windows, Linux, macOS et Android qui surveille les flux
-RSS/Atom, issues, commentaires et forks GitHub, réponses de discussion, Sponsors et commentaires
-YouTube, et affiche une notification native quand une nouveauté apparaît.
+RSS/Atom, issues, commentaires et forks GitHub, réponses de discussion, Sponsors,
+commentaires YouTube et fils de forum vBulletin, et affiche une notification
+native quand une nouveauté apparaît.
 
 Partie d’un besoin de surveiller une inbox Reddit (via les flux RSS privés
 de reddit.com/prefs/feeds), puis généralisée : n’importe quel flux
 RSS/Atom fonctionne, plus les issues GitHub sur les dépôts publics (sans
-authentification), les réponses à une discussion GitHub, Sponsors et les
-commentaires d’une vidéo YouTube. Les types de sources utilisent une interface
-de provider commune et un registre sur chaque plateforme.
+authentification), les réponses à une discussion GitHub, Sponsors, les
+commentaires d’une vidéo YouTube et les réponses d’un fil de forum vBulletin.
+Les types de sources utilisent une interface de provider commune et un
+registre sur chaque plateforme.
 
 ## Captures d’écran
 
@@ -52,7 +54,7 @@ de provider commune et un registre sur chaque plateforme.
   modifié automatiquement.
 - `providers/` : un module par type de source (`rss.py`,
   `github_issues.py`, `github_comments.py`, `github_forks.py`, `github_discussion.py`,
-  `github_sponsors.py`, `youtube_comments.py`),
+  `github_sponsors.py`, `youtube_comments.py`, `vbulletin_thread.py`),
   chacun expose `fetch_entries(source) -> list[Entry]`.
   Ajouter un type de source demande un module ici et son enregistrement
   dans `providers/__init__.py`.
@@ -299,6 +301,9 @@ fil, par exemple « Seulement les messages du fil intitulé « Re: nom de mon
 outil » », ou utilisez le bouton « Notifier » du forum sur le sujet, qui
 envoie un e-mail à chaque réponse.
 
+Les forums bâtis sur vBulletin n’ont pas de flux pour un fil : ils ont leur
+propre type de source, [décrit plus bas](#fil-de-forum-vbulletin).
+
 ### Issues GitHub (dépôts publics)
 
 Saisir `owner/repo` comme source. L’API REST publique de GitHub ne demande
@@ -375,6 +380,25 @@ Une vérification réussie fait deux appels, soit 2 unités de quota
 Le quota par défaut est de [10 000 unités par projet et par jour](https://developers.google.com/youtube/v3/getting-started#quota) :
 tenir compte de toutes les vidéos surveillées et des deux appareils pour
 choisir les intervalles.
+
+### Fil de forum (vBulletin)
+
+Saisir l’adresse du fil (`https://forum.doom9.org/showthread.php?t=187275`) ou
+d’un de ses messages (`showthread.php?p=2053738#post2053738`), telle que le
+navigateur l’affiche. Signale chaque nouvelle réponse, avec son auteur et son
+texte, débarrassé de ce qu’il cite.
+
+vBulletin n’a de flux que pour une rubrique (`external.php`), et un fil y garde
+le même identifiant d’une réponse à l’autre : le type RSS/Atom, qui reconnaît
+une nouveauté à son identifiant, n’en signalerait aucune. Ce provider lit donc
+la fin du fil lui-même, comme un visiteur sans compte, et en retient les 20
+derniers messages. Vos propres réponses sont signalées aussi ; pour les
+écarter, donner à la source une consigne de **filtre IA** (voir ci-dessous),
+par exemple « Tous les messages, sauf ceux de mon-pseudo ».
+
+Essayé sur vBulletin 3.8, la version de forum.doom9.org. Un fil supprimé ou
+réservé aux membres, ou un forum d’un autre type, donne une erreur plutôt
+qu’une source muette.
 
 ## Filtre IA (facultatif)
 

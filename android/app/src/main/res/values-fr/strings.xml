@@ -20,7 +20,7 @@
     <string name="add_source">Ajouter une source</string>
     <string name="edit_source">Modifier la source</string>
     <string name="no_sources">Gardez un œil sur ce qui compte</string>
-    <string name="no_sources_body">Ajoutez un flux RSS, un dépôt GitHub, une discussion, un profil Sponsors ou une vidéo YouTube pour être prévenu des nouveautés.</string>
+    <string name="no_sources_body">Ajoutez un flux RSS, un dépôt GitHub, une discussion, un profil Sponsors, une vidéo YouTube ou un fil de forum pour être prévenu des nouveautés.</string>
     <string name="source_name">Nom</string>
     <string name="source_type">Type de source</string>
     <string name="source_address">Adresse ou identifiant</string>
@@ -31,6 +31,7 @@
     <string name="github_forks_label">Forks GitHub</string>
     <string name="github_discussion_label">Réponses à une discussion GitHub</string>
     <string name="youtube_comments_label">Commentaires YouTube</string>
+    <string name="vbulletin_thread_label">Fil de forum (vBulletin)</string>
     <string name="rss_hint">https://example.org/feed.xml</string>
     <string name="github_issues_hint">owner/repo</string>
     <string name="github_comments_hint">owner/repo</string>
@@ -38,6 +39,7 @@
     <string name="github_discussion_hint">owner/repo#123</string>
     <string name="github_sponsors_hint">Identifiant GitHub ou organisation</string>
     <string name="youtube_comments_hint">URL de vidéo YouTube ou ID de 11 caractères</string>
+    <string name="vbulletin_thread_hint">https://forum.example.org/showthread.php?t=123</string>
     <string name="save">Enregistrer</string>
     <string name="cancel">Annuler</string>
     <string name="delete">Supprimer</string>

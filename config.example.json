@@ -16,6 +16,7 @@
     {"key": "github_comments_example", "label": "GitHub comments example", "url": "owner/repo", "enabled": false, "kind": "github_comments", "interval_seconds": 300},
     {"key": "github_forks_example", "label": "GitHub forks example", "url": "owner/repo", "enabled": false, "kind": "github_forks", "interval_seconds": 1800},
     {"key": "github_discussion_example", "label": "GitHub discussion example", "url": "owner/repo#123", "enabled": false, "kind": "github_discussion", "interval_seconds": 300},
-    {"key": "youtube_comments_example", "label": "YouTube comments example", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "enabled": false, "kind": "youtube_comments", "interval_seconds": 300}
+    {"key": "youtube_comments_example", "label": "YouTube comments example", "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "enabled": false, "kind": "youtube_comments", "interval_seconds": 300},
+    {"key": "vbulletin_thread_example", "label": "Forum thread example", "url": "https://forum.example.org/showthread.php?t=123", "enabled": false, "kind": "vbulletin_thread", "interval_seconds": 300}
   ]
 }
