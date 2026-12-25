@@ -45,7 +45,8 @@ public class AccessSmokeTestTest {
                 new Feed("f", "Forks", "github_forks", "nico579/watch2notif", 1800, true),
                 new Feed("d", "Discussion", "github_discussion", "nico579/watch2notif#1", 300, true),
                 new Feed("s", "Sponsors", "github_sponsors", "nico579", 1800, true),
-                new Feed("y", "YouTube", "youtube_comments", "dQw4w9WgXcQ", 300, true));
+                new Feed("y", "YouTube", "youtube_comments", "dQw4w9WgXcQ", 300, true),
+                new Feed("v", "Forum", "vbulletin_thread", "https://forum.example.org/showthread.php?t=7", 300, true));
         Store store = Store.get(RuntimeEnvironment.getApplication()); store.replaceFeeds(feeds);
         String before = store.exportConfig().toString();
         List<String> requests = new CopyOnWriteArrayList<>();
@@ -62,10 +63,11 @@ public class AccessSmokeTestTest {
             }
             if (url.contains("youtube")) { assertTrue(url.contains("youtube-test")); return bytes("{\"items\":[]}"); }
             if (url.contains("api.github.com")) { assertEquals("github-test", token); return bytes("[]"); }
-            assertTrue(token.isEmpty()); return bytes("<rss><channel/></rss>");
+            assertTrue(token.isEmpty());
+            return bytes(url.contains("showthread.php") ? "<div id=\"post_message_1\">Hello</div>" : "<rss><channel/></rss>");
         };
         List<AccessSmokeTest.Row> rows = test(transport, name -> name + "-test").run(feeds, row -> { });
-        assertEquals(8, rows.size());
+        assertEquals(9, rows.size());
         assertEquals(1, requests.stream().filter(url -> url.contains("anthropic.com")).count());
         for (AccessSmokeTest.Row row : rows) assertEquals(row.label, AccessSmokeTest.Outcome.OK, row.outcome);
         assertEquals(before, store.exportConfig().toString());

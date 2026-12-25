@@ -6,14 +6,16 @@
 # watch2notif
 
 An app for Windows, Linux, macOS and Android that watches RSS/Atom feeds,
-GitHub issues, comments and forks, discussion replies, Sponsors and YouTube comments, and fires
-a native notification whenever something new shows up.
+GitHub issues, comments and forks, discussion replies, Sponsors, YouTube
+comments and vBulletin forum threads, and fires a native notification whenever
+something new shows up.
 
 Started as a Reddit inbox watcher (via Reddit's private RSS feeds,
 reddit.com/prefs/feeds), then generalized: any RSS/Atom feed works, plus
 GitHub issues polling for public repos (no auth needed), GitHub
-discussion replies, Sponsors and YouTube video comments. New source types
-use a common provider interface and registry on each platform.
+discussion replies, Sponsors, YouTube video comments and the replies of a
+vBulletin forum thread. New source types use a common provider interface and
+registry on each platform.
 
 ## Screenshots
 
@@ -50,7 +52,7 @@ use a common provider interface and registry on each platform.
   never modified automatically.
 - `providers/`: one module per source type (`rss.py`, `github_issues.py`,
   `github_comments.py`, `github_forks.py`, `github_discussion.py`,
-  `github_sponsors.py`, `youtube_comments.py`), each exposing
+  `github_sponsors.py`, `youtube_comments.py`, `vbulletin_thread.py`), each exposing
   `fetch_entries(source) -> list[Entry]`. Adding a new source type means
   adding a module here and registering it in `providers/__init__.py`.
 - `gui/` + `nico579_commons.serveweb`: settings/history page (add/remove sources,
@@ -277,6 +279,9 @@ source (see below) that keeps only your thread, for example "Only messages of
 the thread titled «Re: my tool name»", or use the forum's own "Notify"
 button on the topic, which sends an e-mail for each reply.
 
+Forums built on vBulletin have no feed for a thread: they have a source type
+of their own, [described below](#forum-thread-vbulletin).
+
 ### GitHub issues (public repos)
 
 Enter `owner/repo` as the source. Uses GitHub's public REST API, no
@@ -349,6 +354,25 @@ A successful poll makes two calls, costing 2 quota units
 [commentThreads.list](https://developers.google.com/youtube/v3/docs/commentThreads/list)).
 The default allowance is [10,000 units per project per day](https://developers.google.com/youtube/v3/getting-started#quota):
 account for all watched videos and both devices when choosing intervals.
+
+### Forum thread (vBulletin)
+
+Enter the address of the thread (`https://forum.doom9.org/showthread.php?t=187275`)
+or of any of its posts (`showthread.php?p=2053738#post2053738`), as the browser
+shows it. Reports each new reply, with its author and its text, stripped of
+what it quotes.
+
+vBulletin only has feeds for a whole section (`external.php`), and a thread
+keeps the same identifier there from one reply to the next: the RSS/Atom type,
+which tells a new entry by its identifier, would never report one. So this
+provider reads the end of the thread itself, as a visitor without an account
+sees it, and keeps its 20 latest posts. Your own replies are reported too; to
+leave them out, give the source an **AI filter** instruction (see below), for
+example "Every post, except those by my-nickname".
+
+Tried on vBulletin 3.8, the version forum.doom9.org runs. A thread that is
+deleted or open to members only, or a forum of another kind, gives an error
+rather than a silent source.
 
 ## AI filter (optional)
 

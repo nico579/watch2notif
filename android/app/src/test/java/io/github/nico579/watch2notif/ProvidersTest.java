@@ -6,8 +6,13 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
+import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import static io.github.nico579.watch2notif.Models.*;
 import static org.junit.Assert.*;
 
@@ -87,6 +92,84 @@ public class ProvidersTest {
     @Test public void youtubeParsesCommonUrlsAndRejectsUnrelatedHosts() {
         for (String url : new String[]{"dQw4w9WgXcQ", "https://youtu.be/dQw4w9WgXcQ?t=2", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "https://youtube.com/shorts/dQw4w9WgXcQ"}) assertEquals("dQw4w9WgXcQ", videoId(url));
         try { videoId("https://evil.example/watch?v=dQw4w9WgXcQ"); fail(); } catch (IllegalArgumentException expected) { }
+    }
+
+    private static final String FORUM = "https://forum.example.org/showthread.php";
+
+    /** The entries of one source; {@code pages} answers in turn, in windows-1252 like a real forum. */
+    private List<Entry> thread(String source, List<String> asked, String... pages) throws SourceException {
+        return new Providers(RuntimeEnvironment.getApplication(), (url, token, body, api) -> {
+            asked.add(url);
+            return pages[asked.size() - 1].getBytes(Charset.forName("windows-1252"));
+        }).fetch(new Feed("v", "Forum", "vbulletin_thread", source, 300, true), "", "");
+    }
+
+    /** A page cut down to its posts, and to one link: "prev 2" or "next 2". */
+    private String page(int first, int last, String link) {
+        StringBuilder html = new StringBuilder();
+        if (!link.isEmpty()) html.append("<a rel=\"").append(link.split(" ")[0]).append("\" href=\"showthread.php?s=0a&amp;t=7&amp;pp=40&amp;page=")
+                .append(link.split(" ")[1]).append("\">");
+        for (int id = first; id <= last; id++) html.append("<div id=\"postmenu_").append(id).append("\">Alice</div><div id=\"post_message_")
+                .append(id).append("\">Message ").append(id).append("</div>");
+        return html.toString();
+    }
+
+    @Test public void vbulletinPostsBecomeEntriesWithoutWhatTheyQuote() throws Exception {
+        String document;
+        try (InputStream input = getClass().getResourceAsStream("/vbulletin_thread.html")) {
+            document = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        List<String> asked = new ArrayList<>();
+        List<Entry> entries = thread(FORUM + "?t=7", asked, document);
+        assertEquals(List.of(FORUM + "?t=7&pp=40&page=9999"), asked); assertEquals(3, entries.size());
+        String[][] expected = {{"103", "A guest", "Quote: Nearer 170, I’d say."},
+                {"102", "Bob O’Neil", "A cast iron, red hot. no torch no smoke Nearer 170, I’d say."},
+                {"101", "Alice", "Hello, The sugar won’t caramelize below 160 °C. I use: "
+                        + "Code: torch --distance 10cm <div> --time 30s What do “you” do?"}};
+        for (int i = 0; i < expected.length; i++) {
+            Entry entry = entries.get(i);
+            assertArrayEquals(expected[i], new String[]{entry.id, entry.author, entry.summary});
+            assertEquals("Crème brûlée & caramel - Cooking Forum", entry.title);
+        }
+        assertEquals(FORUM + "?p=103#post103", entries.get(0).link);
+    }
+
+    @Test public void vbulletinPostAddressLeadsToTheEndOfTheThread() throws Exception {
+        List<String> asked = new ArrayList<>();
+        List<Entry> entries = thread(FORUM + "?p=130#post130", asked, page(101, 140, "next 2"), page(141, 165, "prev 1"));
+        assertEquals(List.of(FORUM + "?p=130&pp=40&page=9999", FORUM + "?t=7&pp=40&page=9999"), asked);
+        assertEquals(20, entries.size()); assertEquals("165", entries.get(0).id); assertEquals("146", entries.get(19).id);
+    }
+
+    @Test public void vbulletinShortLastPageIsCompletedByThePreviousOne() throws Exception {
+        List<String> asked = new ArrayList<>();
+        List<Entry> entries = thread(FORUM + "?t=7", asked, page(181, 181, "prev 2"), page(141, 180, "prev 1"));
+        assertEquals(FORUM + "?t=7&pp=40&page=2", asked.get(1)); assertEquals(20, entries.size());
+        for (int i = 0; i < 20; i++) assertEquals(String.valueOf(181 - i), entries.get(i).id);
+    }
+
+    @Test public void vbulletinDeletedPostBringsBackOneOlderPostNotAWholePage() throws Exception {
+        Set<String> before = new HashSet<>(), after = new HashSet<>();
+        for (Entry entry : thread(FORUM + "?t=7", new ArrayList<>(), page(141, 160, "prev 1"))) before.add(entry.id);
+        for (Entry entry : thread(FORUM + "?t=7", new ArrayList<>(), page(141, 159, "prev 1"), page(101, 140, "next 2"))) after.add(entry.id);
+        after.removeAll(before); assertEquals(Set.of("140"), after);
+    }
+
+    @Test public void vbulletinPageWithoutPostsIsReportedInsteadOfStayingSilent() {
+        try { thread(FORUM + "?t=7", new ArrayList<>(), "<title>vBulletin Message</title>No Thread specified."); fail(); }
+        catch (SourceException expected) { assertEquals("not_found", expected.code); }
+    }
+
+    @Test public void vbulletinAcceptsThreadAndPostAddressesOnly() {
+        Provider provider = ProviderRegistry.BUILTINS.require("vbulletin_thread");
+        for (String source : new String[]{FORUM + "?t=187275", FORUM + "?p=2053738#post2053738", FORUM + "?p=2053738&postcount=2",
+                FORUM + "?s=0a1b&t=187275&page=3", FORUM + "?goto=newpost&t=187275", "http://example.org/forum/showthread.php?t=1",
+                "HTTPS://example.org/showthread.php?t=1"}) provider.validateSource(source);
+        for (String source : new String[]{FORUM, FORUM + "?t=", FORUM + "?t=abc", FORUM + "?forumid=82", FORUM + "?t=1 2",
+                "https://example.org/forumdisplay.php?t=1", "https://example.org/?x=showthread.php?t=1",
+                "https://moi:secret@example.org/showthread.php?t=1", "file:///showthread.php?t=1"}) {
+            try { provider.validateSource(source); fail(source); } catch (IllegalArgumentException expected) { }
+        }
     }
 
     @Test public void missingProviderKeysNeverIssueRequests() {

@@ -7,7 +7,7 @@ import uuid
 from urllib.parse import urlparse
 
 KINDS = {"rss", "github_issues", "github_comments", "github_forks", "github_discussion",
-         "github_sponsors", "youtube_comments"}
+         "github_sponsors", "youtube_comments", "vbulletin_thread"}
 MAX_SOURCES = 50
 
 
@@ -47,6 +47,9 @@ def portable_config(config: dict) -> dict:
             valid = re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+#[1-9][0-9]{0,8}", address)
         elif kind == "github_sponsors":
             valid = re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}", address)
+        elif kind == "vbulletin_thread":
+            valid = re.fullmatch(r"(?i:https?)://[^/?#@\s]+/(?:[^?#\s]*/)?showthread\.php"
+                                 r"\?(?:[^#\s]*&)?[tp]=[0-9]{1,10}(?:[&#]\S*)?", address)
         else:
             parsed = urlparse(address)
             host = (parsed.hostname or "").lower()

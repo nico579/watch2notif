@@ -21,7 +21,7 @@
     <string name="add_source">Add source</string>
     <string name="edit_source">Edit source</string>
     <string name="no_sources">Keep an eye on what matters</string>
-    <string name="no_sources_body">Add an RSS feed, GitHub repository, discussion, Sponsors profile or YouTube video to get notified about new activity.</string>
+    <string name="no_sources_body">Add an RSS feed, GitHub repository, discussion, Sponsors profile, YouTube video or forum thread to get notified about new activity.</string>
     <string name="source_name">Name</string>
     <string name="source_type">Source type</string>
     <string name="source_address">Address or identifier</string>
@@ -34,6 +34,7 @@
     <string name="github_discussion_label">GitHub discussion replies</string>
     <string name="github_sponsors_label" translatable="false">GitHub Sponsors</string>
     <string name="youtube_comments_label">YouTube comments</string>
+    <string name="vbulletin_thread_label">Forum thread (vBulletin)</string>
     <string name="rss_hint">https://example.org/feed.xml</string>
     <string name="github_issues_hint">owner/repo</string>
     <string name="github_comments_hint">owner/repo</string>
@@ -41,6 +42,7 @@
     <string name="github_discussion_hint">owner/repo#123</string>
     <string name="github_sponsors_hint">GitHub username or organization</string>
     <string name="youtube_comments_hint">YouTube video URL or 11-character ID</string>
+    <string name="vbulletin_thread_hint">https://forum.example.org/showthread.php?t=123</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>

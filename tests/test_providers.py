@@ -1,11 +1,14 @@
 """Providers desktop alignes sur leurs jumeaux Android (providers/ et
 android/.../*Provider.java). Aucun appel reseau : la reponse est simulee."""
+import io
 import json
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import config_transfer
-from providers import github_comments, github_discussion, github_forks, github_issues, youtube_comments
+from providers import (github_comments, github_discussion, github_forks, github_issues, vbulletin_thread,
+                       youtube_comments)
 
 
 class ReponseSimulee:
@@ -117,6 +120,94 @@ class ForksGitHub(unittest.TestCase):
         self.assertEqual(premiere.id, "TruncatedPi/blink2video_noModule@2026-10-10T01:34:03Z")
         self.assertNotEqual(premiere.id, suivante.id)
         self.assertEqual((premiere.get("author"), premiere.get("summary")), ("TruncatedPi", ""))
+
+
+class FilVBulletin(unittest.TestCase):
+    # Jumeau de ProvidersTest.vbulletin* : même page, mêmes attentes.
+    FORUM = "https://forum.example.org/showthread.php"
+    PAGE = (Path(__file__).parent / "fixtures/vbulletin_thread.html").read_text(encoding="utf-8")
+
+    def lire(self, source, *pages):
+        """Les entrées de `source`, et les adresses lues ; `pages` répond dans l'ordre."""
+        adresses, reponses = [], iter(pages)
+
+        def ouvrir(requete, timeout=None):
+            adresses.append(requete.full_url)
+            return io.BytesIO(next(reponses).encode("cp1252"))
+
+        with mock.patch.object(vbulletin_thread.urllib.request, "urlopen", side_effect=ouvrir):
+            return vbulletin_thread.fetch_entries(source), adresses
+
+    @staticmethod
+    def page(premier, dernier, **liens):
+        """Une page réduite aux messages `premier` à `dernier`, et à ses liens prev et next."""
+        return "".join(f'<a rel="{sens}" class="smallfont" href="showthread.php?s=0a&amp;t=7&amp;pp=40&amp;page={n}">'
+                       for sens, n in liens.items()) + "".join(
+            f'<div id="postmenu_{n}">Alice</div><div id="post_message_{n}">Message {n}</div>'
+            for n in range(premier, dernier + 1))
+
+    def test_un_message_fait_une_entree_sans_ce_qu_il_cite(self):
+        entrees, adresses = self.lire(self.FORUM + "?t=7", self.PAGE)
+        self.assertEqual(adresses, [self.FORUM + "?t=7&pp=40&page=9999"])
+        self.assertEqual([(e.id, e.get("author"), e.get("summary")) for e in entrees], [
+            ("103", "A guest", "Quote: Nearer 170, I’d say."),
+            ("102", "Bob O’Neil", "A cast iron, red hot. no torch no smoke Nearer 170, I’d say."),
+            ("101", "Alice", "Hello, The sugar won’t caramelize below 160 °C. I use: "
+                             "Code: torch --distance 10cm <div> --time 30s What do “you” do?")])
+        self.assertEqual({e.get("title") for e in entrees}, {"Crème brûlée & caramel - Cooking Forum"})
+        self.assertEqual(entrees[0].get("link"), self.FORUM + "?p=103#post103")
+
+    def test_l_adresse_d_un_message_mene_a_la_fin_du_fil(self):
+        entrees, adresses = self.lire(self.FORUM + "?p=130#post130",
+                                      self.page(101, 140, next=2), self.page(141, 165, prev=1))
+        self.assertEqual(adresses, [self.FORUM + "?p=130&pp=40&page=9999", self.FORUM + "?t=7&pp=40&page=9999"])
+        self.assertEqual((entrees[0].id, entrees[-1].id), ("165", "146"))
+
+    def test_une_derniere_page_courte_est_completee_par_la_precedente(self):
+        # Sans cela, une réponse tombée en bas de la page 2 juste avant que la
+        # page 3 ne s'ouvre ne serait jamais signalée.
+        entrees, adresses = self.lire(self.FORUM + "?t=7", self.page(181, 181, prev=2), self.page(141, 180, prev=1, next=3))
+        self.assertEqual(adresses[1:], [self.FORUM + "?t=7&pp=40&page=2"])
+        self.assertEqual([e.id for e in entrees], [str(n) for n in range(181, 161, -1)])
+
+    def test_un_message_efface_n_en_ramene_qu_un_ancien(self):
+        # La fenêtre recule d'un message, jamais d'une page.
+        avant, _ = self.lire(self.FORUM + "?t=7", self.page(141, 160, prev=1))
+        apres, _ = self.lire(self.FORUM + "?t=7", self.page(141, 159, prev=1), self.page(101, 140, next=2))
+        self.assertEqual({e.id for e in apres} - {e.id for e in avant}, {"140"})
+
+    def test_une_page_sans_message_est_une_erreur(self):
+        # vBulletin répond 200 pour un fil supprimé : une source muette passerait inaperçue.
+        with self.assertRaises(RuntimeError):
+            self.lire(self.FORUM + "?t=7", "<title>vBulletin Message</title>No Thread specified.")
+
+    def test_les_memes_adresses_a_l_import_et_a_la_lecture(self):
+        for query, valable in (("?t=187275", True), ("?p=2053738#post2053738", True), ("?p=2053738&postcount=2", True),
+                               ("?s=0a1b&t=187275&page=3", True), ("?goto=newpost&t=187275", True),
+                               ("", False), ("?t=", False), ("?t=abc", False), ("?forumid=82", False), ("?t=1 2", False)):
+            source = "https://forum.doom9.org/showthread.php" + query
+            with self.subTest(source=source):
+                self.verifier(source, valable)
+        for source, valable in (("http://example.org/forum/showthread.php?t=1", True),
+                                ("HTTPS://example.org/showthread.php?t=1", True),
+                                ("https://example.org/forumdisplay.php?t=1", False),
+                                ("https://example.org/?x=showthread.php?t=1", False),
+                                ("https://moi:secret@example.org/showthread.php?t=1", False),
+                                ("file:///showthread.php?t=1", False)):
+            with self.subTest(source=source):
+                self.verifier(source, valable)
+
+    def verifier(self, source, valable):
+        transfert = {"feeds": [{"kind": "vbulletin_thread", "url": source}]}
+        if valable:
+            ligne = config_transfer.portable_config(transfert)["feeds"][0]
+            self.assertEqual((ligne["url"], ligne["interval_seconds"]), (source, 300))
+            self.assertEqual(len(self.lire(source, self.PAGE)[0]), 3)
+        else:
+            with self.assertRaises(ValueError):
+                config_transfer.portable_config(transfert)
+            with self.assertRaises(ValueError):
+                self.lire(source, self.PAGE)
 
 
 class TransfertDesNouvellesSources(unittest.TestCase):
