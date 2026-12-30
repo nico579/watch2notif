@@ -385,7 +385,8 @@ choisir les intervalles.
 
 Saisir l’adresse du fil (`https://forum.doom9.org/showthread.php?t=187275`) ou
 d’un de ses messages (`showthread.php?p=2053738#post2053738`), telle que le
-navigateur l’affiche. Signale chaque nouvelle réponse, avec son auteur et son
+navigateur l’affiche. Un forum vBulletin 4 peut afficher `threads/421641-Titre` :
+saisir alors `showthread.php?t=421641` sur le même site. Signale chaque nouvelle réponse, avec son auteur et son
 texte, débarrassé de ce qu’il cite.
 
 vBulletin n’a de flux que pour une rubrique (`external.php`), et un fil y garde
@@ -396,7 +397,7 @@ derniers messages. Vos propres réponses sont signalées aussi ; pour les
 écarter, donner à la source une consigne de **filtre IA** (voir ci-dessous),
 par exemple « Tous les messages, sauf ceux de mon-pseudo ».
 
-Essayé sur vBulletin 3.8, la version de forum.doom9.org. Un fil supprimé ou
+Essayé sur vBulletin 3.8 (forum.doom9.org) et 4.0 (forum.videohelp.com). Un fil supprimé ou
 réservé aux membres, ou un forum d’un autre type, donne une erreur plutôt
 qu’une source muette.
 

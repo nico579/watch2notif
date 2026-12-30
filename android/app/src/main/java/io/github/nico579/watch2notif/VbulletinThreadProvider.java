@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
 import static io.github.nico579.watch2notif.Models.*;
 import static io.github.nico579.watch2notif.ProviderSupport.*;
 
-/** New posts in one thread of a vBulletin 3 forum, twin of providers/vbulletin_thread.py: such a
+/** New posts in one thread of a vBulletin 3 or 4 forum, twin of providers/vbulletin_thread.py: such a
  *  forum has no feed for a thread, so its last page is read, as a visitor without an account sees it. */
 final class VbulletinThreadProvider implements Provider {
     private static final Metadata METADATA = new Metadata("vbulletin_thread", R.string.vbulletin_thread_label, R.string.vbulletin_thread_hint, 300);
@@ -28,8 +28,16 @@ final class VbulletinThreadProvider implements Provider {
     private static final Pattern AUTHOR = Pattern.compile("<div id=\"postmenu_(\\d+)\"[^>]*>");
     private static final Pattern POST = Pattern.compile("<div id=\"post_message_(\\d+)\"[^>]*>");
     private static final Pattern DIV = Pattern.compile("<(/?)div\\b");
-    // A quote: a <div> holding a heading, then a table. A code block has no table.
-    private static final Pattern QUOTE = Pattern.compile("<div\\b[^>]*>(?=\\s*<div class=\"smallfont\"[^>]*>[^<]*</div>\\s*<table\\b)");
+    // A quote: a <div> holding a heading, then a table (vBulletin 3; a code block has no table),
+    // or a <div class="bbcode_quote"> (vBulletin 4).
+    private static final Pattern QUOTE = Pattern.compile("<div\\b[^>]*>(?=\\s*<div class=\"(?:smallfont\"[^>]*>[^<]*</div>\\s*<table\\b|bbcode_quote[ \"]))");
+    // The author's name in vBulletin 4: a link, or a <span> for a guest.
+    private static final Pattern AUTHOR_V4 = Pattern.compile("(?s)<(a|span)\\b[^>]*\\bclass=\"username[ \"][^>]*>(.*?)</\\1>");
+    // vBulletin 4 writes a thread's address in four ways, as the forum chooses:
+    // showthread.php?t=7&page=2, showthread.php?7-Title/page2, showthread.php/7-Title/page2
+    // and threads/7-Title/page2.
+    private static final Pattern THREAD = Pattern.compile("(?:[?&;]t=|\\bthreads/|\\bshowthread\\.php[?/])(\\d+)");
+    private static final Pattern PAGE = Pattern.compile("(?:[?&;]page=|/page)(\\d+)");
     private static final Pattern SCRIPT = Pattern.compile("(?s)<script\\b.*?</script>");
     // Tags that do not part words, removed without leaving a space.
     private static final Pattern INLINE = Pattern.compile("(?i)</?(?:a|b|i|u|em|strong|font|span|sub|sup)\\b[^>]*>");
@@ -46,8 +54,11 @@ final class VbulletinThreadProvider implements Provider {
         // Past the last page, vBulletin serves the last one. A post's address wins over that
         // number: it opens the page holding the post.
         String page = read(request, forum + "?" + source.group(2) + "=" + source.group(3), "9999");
-        String[] next = neighbour(page, "next");
-        if (next != null) page = read(request, forum + "?t=" + next[0], "9999");
+        String[] other = neighbour(page, "next");
+        // vBulletin 4 forgets pp= when it opens a post's address: its pages do not have the size
+        // asked for, nor therefore the same numbers.
+        if (other == null && "p".equals(source.group(2))) other = neighbour(page, "prev");
+        if (other != null) page = read(request, forum + "?t=" + other[0], "9999");
 
         List<Entry> entries = posts(page, forum);
         String[] previous = neighbour(page, "prev");
@@ -71,8 +82,11 @@ final class VbulletinThreadProvider implements Provider {
 
     /** Thread and page numbers of the "prev" or "next" link, null without such a link. */
     private static String[] neighbour(String page, String direction) {
-        Matcher link = Pattern.compile("<a\\b[^>]*\\brel=\"" + direction + "\"[^>]*[?&;]t=(\\d+)[^>]*[?&;]page=(\\d+)").matcher(page);
-        return link.find() ? new String[]{link.group(1), link.group(2)} : null;
+        Matcher link = Pattern.compile("<a\\b[^>]*\\brel=\"" + direction + "\"[^>]*\\bhref=\"([^\"]*)\"").matcher(page);
+        if (!link.find()) return null;
+        Matcher thread = THREAD.matcher(link.group(1)), number = PAGE.matcher(link.group(1));
+        if (!thread.find()) return null;
+        return new String[]{thread.group(1), number.find() ? number.group(1) : "1"}; // vBulletin 4 leaves page 1 out.
     }
 
     private static List<Entry> posts(String page, String forum) {
@@ -83,12 +97,21 @@ final class VbulletinThreadProvider implements Provider {
         List<Entry> result = new ArrayList<>();
         while (post.find()) {
             String id = post.group(1), message = content(page, post.end()), author = authors.get(id);
+            if (author == null || author.isEmpty()) author = authorV4(page, id, post.start());
             // The reply matters, not what it quotes; but a post that is nothing but a quote keeps it.
             String reply = text(withoutQuotes(message));
-            result.add(new Entry(id, thread, author == null || author.isEmpty() ? "?" : author,
+            result.add(new Entry(id, thread, author.isEmpty() ? "?" : author,
                     forum + "?p=" + id + "#post" + id, reply.isEmpty() ? text(message) : reply, 0));
         }
         return result;
+    }
+
+    /** The author of a vBulletin 4 post, named between its start and its text, which begins at {@code end}. */
+    private static String authorV4(String page, String id, int end) {
+        int start = page.lastIndexOf("id=\"post_" + id + "\"", end);
+        if (start < 0) return "";
+        Matcher name = AUTHOR_V4.matcher(page).region(start, end);
+        return name.find() ? text(name.group(2)) : "";
     }
 
     /** What a <div> holds, the inner ones included, when its opening tag ends at {@code start}. */

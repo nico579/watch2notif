@@ -1,4 +1,5 @@
-"""New posts in one thread of a vBulletin 3 forum, such as forum.doom9.org.
+"""New posts in one thread of a vBulletin 3 or 4 forum, such as forum.doom9.org
+(3.8) or forum.videohelp.com (4.0).
 
 vBulletin has no feed for a thread. The feed it does have, external.php,
 lists the threads of a section, and a thread keeps the same identifier there
@@ -36,8 +37,16 @@ _SOURCE_RE = re.compile(r"((?i:https?)://[^/?#@\s]+/(?:[^?#\s]*/)?showthread\.ph
                         r"\?(?:[^#\s]*&)?([tp])=([0-9]{1,10})(?:[&#]\S*)?")
 _DIV_RE = re.compile(r"<(/?)div\b")
 # Une citation : une <div>, dont le regard en avant (?=...) vérifie qu'elle
-# contient un intitulé puis un tableau. Un bloc de code n'a pas de tableau.
-_CITATION_RE = re.compile(r'<div\b[^>]*>(?=\s*<div class="smallfont"[^>]*>[^<]*</div>\s*<table\b)')
+# contient un intitulé puis un tableau (vBulletin 3 ; un bloc de code n'a pas de
+# tableau), ou une <div class="bbcode_quote"> (vBulletin 4).
+_CITATION_RE = re.compile(r'<div\b[^>]*>(?=\s*<div class="(?:smallfont"[^>]*>[^<]*</div>\s*<table\b|bbcode_quote[ "]))')
+# Le nom de l'auteur dans vBulletin 4 : un lien, ou un <span> pour un invité.
+_AUTEUR_V4_RE = re.compile(r'(?s)<(a|span)\b[^>]*\bclass="username[ "][^>]*>(.*?)</\1>')
+# vBulletin 4 écrit l'adresse d'un fil de quatre façons, au choix du forum :
+# showthread.php?t=7&page=2, showthread.php?7-Titre/page2,
+# showthread.php/7-Titre/page2 et threads/7-Titre/page2.
+_FIL_RE = re.compile(r"(?:[?&;]t=|\bthreads/|\bshowthread\.php[?/])(\d+)")
+_PAGE_RE = re.compile(r"(?:[?&;]page=|/page)(\d+)")
 # Les balises qui ne séparent pas les mots, à retirer sans mettre d'espace.
 _EN_LIGNE_RE = re.compile(r"</?(?:a|b|i|u|em|strong|font|span|sub|sup)\b[^>]*>", re.I)
 
@@ -52,9 +61,13 @@ def fetch_entries(source: str) -> list:
     # Au-delà du nombre de pages, vBulletin sert la dernière. L'adresse d'un
     # message l'emporte sur ce numéro : elle ouvre la page qui le contient.
     page = _lire(f"{forum}?{champ}={numero}&pp={PAR_PAGE}&page=9999")
-    suivante = _page_voisine(page, "next")
-    if suivante:
-        page = _lire(f"{forum}?t={suivante[0]}&pp={PAR_PAGE}&page=9999")
+    voisine = _page_voisine(page, "next")
+    if champ == "p" and not voisine:
+        # vBulletin 4 oublie pp= en ouvrant l'adresse d'un message : ses pages
+        # n'ont pas la taille demandée, ni donc les mêmes numéros.
+        voisine = _page_voisine(page, "prev")
+    if voisine:
+        page = _lire(f"{forum}?t={voisine[0]}&pp={PAR_PAGE}&page=9999")
 
     entrees = _messages(page, forum)
     precedente = _page_voisine(page, "prev")
@@ -64,7 +77,7 @@ def fetch_entries(source: str) -> list:
     if not entrees:
         # vBulletin répond 200 pour un fil supprimé ou réservé aux membres.
         raise RuntimeError("aucun message dans cette page : fil introuvable ou reserve aux membres, "
-                           "ou forum qui n'est pas un vBulletin 3")
+                           "ou forum qui n'est pas un vBulletin 3 ou 4")
     return entrees[-FENETRE:][::-1]  # du plus récent au plus ancien, comme un flux
 
 
@@ -81,8 +94,12 @@ def _lire(adresse: str) -> str:
 
 def _page_voisine(page: str, sens: str):
     """(numéro du fil, numéro de page) du lien « prev » ou « next », None sans ce lien."""
-    lien = re.search(rf'<a\b[^>]*\brel="{sens}"[^>]*[?&;]t=(\d+)[^>]*[?&;]page=(\d+)', page)
-    return lien.groups() if lien else None
+    lien = re.search(rf'<a\b[^>]*\brel="{sens}"[^>]*\bhref="([^"]*)"', page)
+    fil = _FIL_RE.search(lien.group(1)) if lien else None
+    if not fil:
+        return None
+    numero = _PAGE_RE.search(lien.group(1))
+    return fil.group(1), numero.group(1) if numero else "1"  # vBulletin 4 tait la page 1
 
 
 def _messages(page: str, forum: str) -> list:
@@ -95,13 +112,21 @@ def _messages(page: str, forum: str) -> list:
         entrees.append(Entry(
             id=numero,
             title=_texte(titre.group(1)) if titre else "",
-            author=auteurs.get(numero) or "?",
+            author=auteurs.get(numero) or _auteur_v4(page, numero, debut.start()) or "?",
             link=f"{forum}?p={numero}#post{numero}",
             # La réponse compte, pas ce qu'elle cite ; mais un message qui
             # n'est qu'une citation la garde, plutôt que de rester vide.
             summary=_texte(_sans_citations(message)) or _texte(message),
         ))
     return entrees
+
+
+def _auteur_v4(page: str, numero: str, fin: int) -> str:
+    """L'auteur d'un message de vBulletin 4, nommé entre le début du message et
+    son texte, qui commence à `fin`."""
+    debut = page.rfind(f'id="post_{numero}"', 0, fin)
+    nom = _AUTEUR_V4_RE.search(page, debut, fin) if debut >= 0 else None
+    return _texte(nom.group(2)) if nom else ""
 
 
 def _contenu(page: str, debut: int) -> str:
