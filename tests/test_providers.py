@@ -126,6 +126,8 @@ class FilVBulletin(unittest.TestCase):
     # Jumeau de ProvidersTest.vbulletin* : même page, mêmes attentes.
     FORUM = "https://forum.example.org/showthread.php"
     PAGE = (Path(__file__).parent / "fixtures/vbulletin_thread.html").read_text(encoding="utf-8")
+    # Le même fil, dans le balisage de vBulletin 4.
+    PAGE_V4 = (Path(__file__).parent / "fixtures/vbulletin4_thread.html").read_text(encoding="utf-8")
 
     def lire(self, source, *pages):
         """Les entrées de `source`, et les adresses lues ; `pages` répond dans l'ordre."""
@@ -147,10 +149,16 @@ class FilVBulletin(unittest.TestCase):
             for n in range(premier, dernier + 1))
 
     def test_un_message_fait_une_entree_sans_ce_qu_il_cite(self):
-        entrees, adresses = self.lire(self.FORUM + "?t=7", self.PAGE)
+        # Le message 103 n'est qu'une citation : il la garde, intitulé compris (vBulletin 3).
+        for version, page, cite in (3, self.PAGE, "Quote: Nearer 170, I’d say."), (4, self.PAGE_V4, "Nearer 170, I’d say."):
+            with self.subTest(vbulletin=version):
+                self.verifier_le_fil(page, cite)
+
+    def verifier_le_fil(self, page, cite):
+        entrees, adresses = self.lire(self.FORUM + "?t=7", page)
         self.assertEqual(adresses, [self.FORUM + "?t=7&pp=40&page=9999"])
         self.assertEqual([(e.id, e.get("author"), e.get("summary")) for e in entrees], [
-            ("103", "A guest", "Quote: Nearer 170, I’d say."),
+            ("103", "A guest", cite),
             ("102", "Bob O’Neil", "A cast iron, red hot. no torch no smoke Nearer 170, I’d say."),
             ("101", "Alice", "Hello, The sugar won’t caramelize below 160 °C. I use: "
                              "Code: torch --distance 10cm <div> --time 30s What do “you” do?")])
@@ -169,6 +177,24 @@ class FilVBulletin(unittest.TestCase):
         entrees, adresses = self.lire(self.FORUM + "?t=7", self.page(181, 181, prev=2), self.page(141, 180, prev=1, next=3))
         self.assertEqual(adresses[1:], [self.FORUM + "?t=7&pp=40&page=2"])
         self.assertEqual([e.id for e in entrees], [str(n) for n in range(181, 161, -1)])
+
+    def test_les_adresses_de_page_de_vbulletin_4(self):
+        for debut in ("threads/7-Un-titre-de-2026", "showthread.php?7-Un-titre", "showthread.php/7-Un-titre"):
+            # Le lien vers la page 1 n'en donne pas le numéro.
+            for chemin, numero in ((debut + "/page2?s=0a&amp;pp=40", 2), (debut + "?s=0a&amp;pp=40", 1)):
+                with self.subTest(chemin=chemin):
+                    lien = f'<a rel="prev" href="{chemin}" title="Prev Page - Results 1 to 40 of 41">'
+                    entrees, adresses = self.lire(self.FORUM + "?t=7", lien + self.page(181, 181), self.page(141, 180))
+                    self.assertEqual(adresses[1:], [self.FORUM + f"?t=7&pp=40&page={numero}"])
+                    self.assertEqual(entrees[-1].id, "162")
+
+    def test_l_adresse_d_un_message_ne_fixe_pas_la_taille_des_pages(self):
+        # vBulletin 4 ouvre celle-ci par pages de 20 : sa page 2 n'est pas celle de pp=40.
+        lien = '<a rel="prev" href="threads/7-Un-titre/page2?s=0a">'
+        entrees, adresses = self.lire(self.FORUM + "?p=145", lien + self.page(141, 145),
+                                      self.page(141, 145, prev=1), self.page(101, 140))
+        self.assertEqual(adresses[1:], [self.FORUM + "?t=7&pp=40&page=9999", self.FORUM + "?t=7&pp=40&page=1"])
+        self.assertEqual([e.id for e in entrees], [str(n) for n in range(145, 125, -1)])
 
     def test_un_message_efface_n_en_ramene_qu_un_ancien(self):
         # La fenêtre recule d'un message, jamais d'une page.

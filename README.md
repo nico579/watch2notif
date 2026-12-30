@@ -359,7 +359,8 @@ account for all watched videos and both devices when choosing intervals.
 
 Enter the address of the thread (`https://forum.doom9.org/showthread.php?t=187275`)
 or of any of its posts (`showthread.php?p=2053738#post2053738`), as the browser
-shows it. Reports each new reply, with its author and its text, stripped of
+shows it. A vBulletin 4 forum may show `threads/421641-Title` instead: enter
+`showthread.php?t=421641` on the same site. Reports each new reply, with its author and its text, stripped of
 what it quotes.
 
 vBulletin only has feeds for a whole section (`external.php`), and a thread
@@ -370,7 +371,7 @@ sees it, and keeps its 20 latest posts. Your own replies are reported too; to
 leave them out, give the source an **AI filter** instruction (see below), for
 example "Every post, except those by my-nickname".
 
-Tried on vBulletin 3.8, the version forum.doom9.org runs. A thread that is
+Tried on vBulletin 3.8 (forum.doom9.org) and 4.0 (forum.videohelp.com). A thread that is
 deleted or open to members only, or a forum of another kind, gives an error
 rather than a silent source.
 

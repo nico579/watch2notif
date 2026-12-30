@@ -115,14 +115,20 @@ public class ProvidersTest {
     }
 
     @Test public void vbulletinPostsBecomeEntriesWithoutWhatTheyQuote() throws Exception {
+        // Post 103 is nothing but a quote: it keeps it, heading included (vBulletin 3).
+        checkThread("/vbulletin_thread.html", "Quote: Nearer 170, I’d say.");
+        checkThread("/vbulletin4_thread.html", "Nearer 170, I’d say.");
+    }
+
+    private void checkThread(String resource, String quoted) throws Exception {
         String document;
-        try (InputStream input = getClass().getResourceAsStream("/vbulletin_thread.html")) {
+        try (InputStream input = getClass().getResourceAsStream(resource)) {
             document = new String(input.readAllBytes(), StandardCharsets.UTF_8);
         }
         List<String> asked = new ArrayList<>();
         List<Entry> entries = thread(FORUM + "?t=7", asked, document);
         assertEquals(List.of(FORUM + "?t=7&pp=40&page=9999"), asked); assertEquals(3, entries.size());
-        String[][] expected = {{"103", "A guest", "Quote: Nearer 170, I’d say."},
+        String[][] expected = {{"103", "A guest", quoted},
                 {"102", "Bob O’Neil", "A cast iron, red hot. no torch no smoke Nearer 170, I’d say."},
                 {"101", "Alice", "Hello, The sugar won’t caramelize below 160 °C. I use: "
                         + "Code: torch --distance 10cm <div> --time 30s What do “you” do?"}};
@@ -146,6 +152,27 @@ public class ProvidersTest {
         List<Entry> entries = thread(FORUM + "?t=7", asked, page(181, 181, "prev 2"), page(141, 180, "prev 1"));
         assertEquals(FORUM + "?t=7&pp=40&page=2", asked.get(1)); assertEquals(20, entries.size());
         for (int i = 0; i < 20; i++) assertEquals(String.valueOf(181 - i), entries.get(i).id);
+    }
+
+    @Test public void vbulletin4PageAddressesAreFollowed() throws Exception {
+        for (String start : new String[]{"threads/7-A-title-of-2026", "showthread.php?7-A-title", "showthread.php/7-A-title"}) {
+            // The link to page 1 does not give its number.
+            for (String[] end : new String[][]{{"/page2?s=0a&amp;pp=40", "2"}, {"?s=0a&amp;pp=40", "1"}}) {
+                List<String> asked = new ArrayList<>();
+                String link = "<a rel=\"prev\" href=\"" + start + end[0] + "\" title=\"Prev Page - Results 1 to 40 of 41\">";
+                List<Entry> entries = thread(FORUM + "?t=7", asked, link + page(181, 181, ""), page(141, 180, ""));
+                assertEquals(FORUM + "?t=7&pp=40&page=" + end[1], asked.get(1)); assertEquals("162", entries.get(19).id);
+            }
+        }
+    }
+
+    @Test public void vbulletinPostAddressDoesNotSetThePageSize() throws Exception {
+        // vBulletin 4 opens this one by pages of 20: its page 2 is not that of pp=40.
+        List<String> asked = new ArrayList<>();
+        List<Entry> entries = thread(FORUM + "?p=145", asked, "<a rel=\"prev\" href=\"threads/7-A-title/page2?s=0a\">" + page(141, 145, ""),
+                page(141, 145, "prev 1"), page(101, 140, ""));
+        assertEquals(List.of(FORUM + "?p=145&pp=40&page=9999", FORUM + "?t=7&pp=40&page=9999", FORUM + "?t=7&pp=40&page=1"), asked);
+        assertEquals(20, entries.size()); assertEquals("145", entries.get(0).id); assertEquals("126", entries.get(19).id);
     }
 
     @Test public void vbulletinDeletedPostBringsBackOneOlderPostNotAWholePage() throws Exception {
